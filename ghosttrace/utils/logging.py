@@ -26,12 +26,11 @@ console = Console(force_terminal=True)
 # ── Large ASCII Banner ───────────────────────────────────────────────
 
 BANNER_LARGE = r"""
-  _____ _                 _ _____                     ___  ___ 
- |  __ \ |               | |_   _|                   / _ \|_ _|
- | |  \/ |__   ___  ___| |_| | _ __ __ _  ___ ___  / /_\ \| | 
- | | __| '_ \ / _ \/ __| __| || '__/ _` |/ __/ _ \ |  _  || | 
- | |_\ \ | | | (_) \__ \ |_| || | | (_| | (_|  __/ | | | || | 
-  \____/_| |_|\___/|___/\__\_/|_|  \__,_|\___\___| \_| |_/\___/
+   ________               __  ______                         ___    ____
+  / ____/ /_  ____  _____/ /_/_  __/________ _________      /   |  /  _/
+ / / __/ __ \/ __ \/ ___/ __/ / / / ___/ __ `/ ___/ _ \    / /| |  / /
+/ /_/ / / / / /_/ (__  ) /__ / / / /  / /_/ / /__/  __/   / ___ |_/ /
+\____/_/ /_/\____/____/\__/ /_/ /_/   \__,_/\___/\___/   /_/  |_/___/
 """
 
 GHOST_ASCII = r"""
@@ -259,15 +258,14 @@ def matrix_rain(duration: float = 1.0, width: int = 70):
     chars = "0123456789abcdef@#$%&*+-=<>{}[]|/\\"
     end_time = time.time() + duration
     while time.time() < end_time:
-        line = "".join(random.choice(chars) for _ in range(width))
-        # randomly highlight some chars
-        highlighted = ""
-        for c in line:
+        text = Text("  ")
+        for _ in range(width):
+            c = random.choice(chars)
             if random.random() < 0.08:
-                highlighted += f"[bold white]{c}[/bold white]"
+                text.append(c, style="bold white")
             else:
-                highlighted += c
-        console.print(f"  [green]{highlighted}[/green]", highlight=False)
+                text.append(c, style="green")
+        console.print(text)
         time.sleep(0.04)
 
 
