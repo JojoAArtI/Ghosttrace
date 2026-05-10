@@ -580,12 +580,166 @@ def cmd_config_set(key: str, value: str):
 @app.command("purge", help="Delete all events from database.")
 def cmd_purge(confirm: bool = typer.Option(False, "--yes", "-y")):
     if not confirm:
-        console.print("  [yellow]⚠ This will delete ALL events. Add --yes to confirm.[/yellow]"); return
+        console.print("  [yellow]! This will delete ALL events. Add --yes to confirm.[/yellow]"); return
     session = get_session()
     session.query(Event).delete()
     session.commit()
     session.close()
-    console.print("  [green]✓ All events purged.[/green]")
+    console.print("  [green]> All events purged.[/green]")
+
+# ── TIMELINE ─────────────────────────────────────────────────────────
+
+@app.command("timeline", help="Visual event timeline.")
+@app.command("tl", hidden=True)
+def cmd_timeline(limit: int = 15):
+    session = get_session()
+    events = session.query(Event).order_by(Event.id.desc()).limit(limit).all()
+    all_ev = session.query(Event).order_by(Event.id.desc()).limit(50).all()
+    session.close()
+    if not events:
+        console.print("  [dim]No events yet.[/dim]"); return
+    print_timeline(events, limit)
+    if all_ev:
+        print_score_heatmap(all_ev)
+
+# ── TOP ──────────────────────────────────────────────────────────────
+
+@app.command("top", help="Show top processes with risk indicators.")
+def cmd_top(limit: int = 15):
+    from ghosttrace.collectors.process_collector import get_processes
+    procs = get_processes()
+    top = sorted(procs, key=lambda p: p.get("cpu_percent", 0), reverse=True)[:limit]
+    t = Table(title="[bold]Process Monitor[/bold]", border_style="magenta")
+    t.add_column("PID", style="dim")
+    t.add_column("Name", style="bold")
+    t.add_column("CPU%")
+    t.add_column("MEM%")
+    t.add_column("Parent", style="dim")
+    t.add_column("Risk", justify="center")
+    risky_names = {"cmd.exe", "powershell.exe", "bash", "sh", "curl", "wget", "nc", "ncat", "python", "python3"}
+    for p in top:
+        name = p.get("name", "")
+        c = p.get("cpu_percent", 0)
+        cc = "red" if c > 30 else ("yellow" if c > 10 else "white")
+        risk = "[red]![/red]" if name.lower() in risky_names else "[green].[/green]"
+        t.add_row(
+            str(p.get("pid", "")), name[:22],
+            f"[{cc}]{c:.1f}[/{cc}]", f"{p.get('memory_percent', 0):.1f}",
+            p.get("parent_name", "")[:18], risk,
+        )
+    console.print(t)
+    console.print()
+    print_section_header("Process Tree (Top Parents)")
+    print_process_tree(procs, limit=8)
+    print_section_footer()
+
+# ── NETWORK ──────────────────────────────────────────────────────────
+
+@app.command("network", help="Show active network connections.")
+@app.command("net", hidden=True)
+def cmd_network():
+    from ghosttrace.collectors.network_collector import get_network_connections
+    conns = get_network_connections()
+    if not conns:
+        console.print("  [dim]No active connections.[/dim]"); return
+    print_network_map(conns, limit=20)
+    # Port summary
+    ports = {}
+    for c in conns:
+        lp = c.get("lport")
+        if lp:
+            ports[lp] = ports.get(lp, 0) + 1
+    if ports:
+        print_section_header("Open Port Summary")
+        for port, cnt in sorted(ports.items(), key=lambda x: -x[1])[:10]:
+            console.print(f"  [dim]|[/dim] Port [cyan]{port}[/cyan] : {cnt} connection(s)")
+        print_section_footer()
+
+# ── HUNT ─────────────────────────────────────────────────────────────
+
+@app.command("hunt", help="Search events by keyword.")
+def cmd_hunt(pattern: str, limit: int = 20):
+    session = get_session()
+    events = session.query(Event).order_by(Event.id.desc()).limit(500).all()
+    session.close()
+    pat = pattern.lower()
+    matches = [e for e in events if
+               pat in (e.process_chain or "").lower() or
+               pat in (e.rule_hits or "").lower() or
+               pat in (e.rag_matches or "").lower() or
+               pat in (e.behavior_text or "").lower() or
+               pat in (e.explanation or "").lower()]
+    if not matches:
+        console.print(f"  [dim]No events matching '{pattern}'.[/dim]"); return
+    console.print(f"  [bold cyan]Found {len(matches)} events matching '{pattern}'[/bold cyan]\n")
+    t = Table(title=f"Hunt Results: {pattern}", border_style="yellow")
+    t.add_column("ID", style="bold"); t.add_column("Score"); t.add_column("Severity"); t.add_column("Chain"); t.add_column("Match Context", style="dim")
+    for e in matches[:limit]:
+        # Find which field matched
+        ctx = ""
+        for field in [e.rule_hits, e.rag_matches, e.process_chain]:
+            if field and pat in field.lower():
+                ctx = field[:35]; break
+        t.add_row(str(e.id), f"{e.ghost_score:.1f}", severity_badge(e.severity), (e.process_chain or "")[:25], ctx)
+    console.print(t)
+
+# ── THREATS ──────────────────────────────────────────────────────────
+
+@app.command("threats", help="MITRE ATT&CK style threat breakdown.")
+def cmd_threats():
+    session = get_session()
+    events = session.query(Event).order_by(Event.id.desc()).limit(200).all()
+    session.close()
+    if not events:
+        console.print("  [dim]No events to analyze.[/dim]"); return
+
+    # Count rule hits
+    rule_counts: dict[str, int] = {}
+    rag_counts: dict[str, int] = {}
+    for e in events:
+        if e.rule_hits:
+            for r in e.rule_hits.split("|"):
+                r = r.strip().split(":")[0]
+                rule_counts[r] = rule_counts.get(r, 0) + 1
+        if e.rag_matches:
+            for m in e.rag_matches.split("|"):
+                m = m.strip()
+                rag_counts[m] = rag_counts.get(m, 0) + 1
+
+    console.print()
+    t = Table(title="[bold]THREAT PATTERN BREAKDOWN[/bold]", border_style="red")
+    t.add_column("Rule/Technique", style="bold")
+    t.add_column("Hits", justify="right")
+    t.add_column("Frequency")
+    max_hits = max(rule_counts.values()) if rule_counts else 1
+    for rule, cnt in sorted(rule_counts.items(), key=lambda x: -x[1]):
+        bar_w = int(cnt / max_hits * 20)
+        t.add_row(rule, str(cnt), f"[red]{'|' * bar_w}[/red][dim]{'.' * (20 - bar_w)}[/dim]")
+    console.print(t)
+
+    if rag_counts:
+        console.print()
+        t2 = Table(title="[bold]RAG THREAT MATCHES[/bold]", border_style="yellow")
+        t2.add_column("Threat Pattern", style="bold")
+        t2.add_column("Matches", justify="right")
+        for m, cnt in sorted(rag_counts.items(), key=lambda x: -x[1]):
+            t2.add_row(m, str(cnt))
+        console.print(t2)
+
+    # Severity distribution
+    sev_counts = {"LOW": 0, "MEDIUM": 0, "HIGH": 0, "CRITICAL": 0}
+    for e in events:
+        if e.severity in sev_counts:
+            sev_counts[e.severity] += 1
+    console.print()
+    t3 = Table(title="[bold]SEVERITY DISTRIBUTION[/bold]", border_style="cyan")
+    t3.add_column("Level"); t3.add_column("Count", justify="right"); t3.add_column("Bar")
+    max_s = max(sev_counts.values()) if any(sev_counts.values()) else 1
+    for sev, cnt in sev_counts.items():
+        bar_w = int(cnt / max_s * 25)
+        c = {"LOW": "green", "MEDIUM": "yellow", "HIGH": "#ff8800", "CRITICAL": "red"}[sev]
+        t3.add_row(severity_badge(sev), str(cnt), f"[{c}]{'#' * bar_w}[/{c}]")
+    console.print(t3)
 
 if __name__ == "__main__":
     app()
