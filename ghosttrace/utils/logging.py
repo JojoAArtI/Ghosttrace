@@ -75,14 +75,10 @@ def glitch_text(text: str, intensity: int = 3) -> str:
 
 def animated_spinner(message: str, duration: float = 1.5):
     """Show an animated spinner for a brief moment."""
-    frames = ["|", "/", "-", "\\"]
-    end_time = time.time() + duration
-    i = 0
-    while time.time() < end_time:
-        console.print(f"\r  [cyan]{frames[i % len(frames)]}[/cyan] [bold]{message}[/bold]", end="")
-        time.sleep(0.1)
-        i += 1
-    console.print(f"\r  [green]+[/green] [bold]{message}[/bold]       ")
+    from rich.status import Status
+    with Status(f"[bold]{message}[/bold]", console=console, spinner="line"):
+        time.sleep(duration)
+    console.print(f"  [green]+[/green] [bold]{message}[/bold]")
 
 
 def threat_gauge(score: float) -> str:

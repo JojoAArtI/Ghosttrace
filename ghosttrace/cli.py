@@ -204,7 +204,7 @@ def cmd_scan():
         console.print("  [red]✗ No trained model. Run:[/red] [bold]python -m ghosttrace train --duration 1m[/bold]")
         return
     console.print()
-    animated_spinner("Scanning system telemetry…", 1.0)
+    animated_spinner("Scanning system telemetry...", 1.0)
     init_file_collector(config.get("monitored_paths", []))
     time.sleep(0.5)
     session = get_session()
@@ -280,7 +280,7 @@ def cmd_ask(question: str):
         high = sorted([e for e in events if e.severity in ("HIGH","CRITICAL")], key=lambda x: x.ghost_score, reverse=True)
         if not high:
             console.print("  [dim]No high-risk events found.[/dim]"); return
-        t = Table(title="🔥 Riskiest Events", border_style="red")
+        t = Table(title="Riskiest Events", border_style="red")
         t.add_column("ID", style="bold"); t.add_column("Score"); t.add_column("Severity"); t.add_column("Chain")
         for e in high[:10]:
             t.add_row(str(e.id), f"{e.ghost_score:.1f}", severity_badge(e.severity), e.process_chain or "")
@@ -336,7 +336,7 @@ def cmd_history(limit: int = 20):
     session.close()
     if not events:
         console.print("  [dim]No events yet.[/dim]"); return
-    t = Table(title="📜 Event History", border_style="cyan")
+    t = Table(title="Event History", border_style="cyan")
     t.add_column("ID", style="bold"); t.add_column("Time"); t.add_column("Type")
     t.add_column("Score"); t.add_column("Severity"); t.add_column("Chain")
     for e in events:
@@ -390,19 +390,19 @@ def cmd_dashboard():
                 except:
                     ncount = 0
 
-                sys_tbl = Table(title="🖥️  System", border_style="cyan", expand=True)
+                sys_tbl = Table(title="System", border_style="cyan", expand=True)
                 sys_tbl.add_column("Metric"); sys_tbl.add_column("Value")
                 cpu_color = "green" if cpu < 50 else ("yellow" if cpu < 80 else "red")
                 mem_color = "green" if mem < 50 else ("yellow" if mem < 80 else "red")
-                sys_tbl.add_row("CPU", f"[{cpu_color}]{'█' * int(cpu/5)}{'░' * (20-int(cpu/5))} {cpu:.0f}%[/{cpu_color}]")
-                sys_tbl.add_row("Memory", f"[{mem_color}]{'█' * int(mem/5)}{'░' * (20-int(mem/5))} {mem:.0f}%[/{mem_color}]")
+                sys_tbl.add_row("CPU", f"[{cpu_color}]{'#' * int(cpu/5)}{'.' * (20-int(cpu/5))} {cpu:.0f}%[/{cpu_color}]")
+                sys_tbl.add_row("Memory", f"[{mem_color}]{'#' * int(mem/5)}{'.' * (20-int(mem/5))} {mem:.0f}%[/{mem_color}]")
                 sys_tbl.add_row("Processes", str(pcount))
                 sys_tbl.add_row("Net Conns", str(ncount))
 
                 # Top processes
                 procs = get_processes()
                 top_cpu = sorted(procs, key=lambda p: p.get('cpu_percent',0), reverse=True)[:8]
-                proc_tbl = Table(title="🔥 Top Processes", border_style="magenta", expand=True)
+                proc_tbl = Table(title="Top Processes", border_style="magenta", expand=True)
                 proc_tbl.add_column("PID"); proc_tbl.add_column("Name"); proc_tbl.add_column("CPU%"); proc_tbl.add_column("MEM%")
                 for p in top_cpu:
                     proc_tbl.add_row(str(p.get('pid','')), p.get('name','')[:20], f"{p.get('cpu_percent',0):.1f}", f"{p.get('memory_percent',0):.1f}")
@@ -411,14 +411,14 @@ def cmd_dashboard():
                 session = get_session()
                 recent = session.query(Event).order_by(Event.id.desc()).limit(5).all()
                 session.close()
-                evt_tbl = Table(title="🚨 Recent Events", border_style="red", expand=True)
+                evt_tbl = Table(title="Recent Events", border_style="red", expand=True)
                 evt_tbl.add_column("ID"); evt_tbl.add_column("Score"); evt_tbl.add_column("Severity"); evt_tbl.add_column("Chain")
                 for e in recent:
                     evt_tbl.add_row(str(e.id), f"{e.ghost_score:.0f}", e.severity or "", (e.process_chain or "")[:30])
 
                 layout.add_row(sys_tbl, proc_tbl)
                 layout.add_row(evt_tbl)
-                live.update(Panel(layout, title=f"[bold]👻 GhostTrace Dashboard[/bold] [dim]{datetime.now().strftime('%H:%M:%S')}[/dim]", border_style="bright_cyan"))
+                live.update(Panel(layout, title=f"[bold]GhostTrace Dashboard[/bold] [dim]{datetime.now().strftime('%H:%M:%S')}[/dim]", border_style="bright_cyan"))
                 time.sleep(1)
     except KeyboardInterrupt:
         console.print("\n  [yellow]Dashboard closed.[/yellow]")
@@ -427,7 +427,7 @@ def cmd_dashboard():
 
 @app.command("simulate", help="Run a safe threat simulation.")
 @app.command("sim", hidden=True)
-def cmd_simulate(scenario: str = "downloader"):
+def cmd_simulate(scenario: str = typer.Argument("downloader")):
     from ghosttrace.simulation.simulator import run_simulation
     print_banner()
     matrix_rain(duration=0.5)
@@ -461,7 +461,7 @@ def cmd_kb_add(file_path: str):
 @kb_app.command("list")
 def cmd_kb_list():
     docs_dir = Path(__file__).parent / "rag" / "default_threat_docs"
-    t = Table(title="📚 Knowledge Base Documents", border_style="yellow")
+    t = Table(title="Knowledge Base Documents", border_style="yellow")
     t.add_column("Document"); t.add_column("Size")
     for f in sorted(docs_dir.glob("*.md")):
         t.add_row(f.stem.replace("_"," ").title(), f"{f.stat().st_size} bytes")
@@ -475,7 +475,7 @@ app.add_typer(config_app, name="config")
 @config_app.command("show")
 def cmd_config_show():
     cfg = get_config()
-    t = Table(title="⚙️  Configuration", border_style="cyan")
+    t = Table(title="Configuration", border_style="cyan")
     t.add_column("Key"); t.add_column("Value")
     for k, v in cfg.items():
         t.add_row(k, str(v))
