@@ -1,7 +1,8 @@
 import os
 from jinja2 import Environment, FileSystemLoader
 from ghosttrace.utils.paths import REPORTS_DIR
-from ghosttrace.database import get_session, Event
+from ghosttrace.database import get_session
+from ghosttrace.models import Event
 
 def generate_html_report():
     session = get_session()

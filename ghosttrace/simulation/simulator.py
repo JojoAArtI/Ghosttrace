@@ -1,7 +1,8 @@
 import subprocess
 from ghosttrace.utils.logging import console
 import time
-from ghosttrace.database import get_session, Event
+from ghosttrace.database import get_session
+from ghosttrace.models import Event
 from datetime import datetime
 
 def run_simulation(scenario: str):

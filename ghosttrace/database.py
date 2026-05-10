@@ -11,6 +11,7 @@ def get_engine():
     return create_engine(url, connect_args={"check_same_thread": False})
 
 def init_db():
+    import ghosttrace.models
     engine = get_engine()
     Base.metadata.create_all(bind=engine)
 

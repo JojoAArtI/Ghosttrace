@@ -9,7 +9,8 @@ from rich.table import Table
 from ghosttrace.utils.logging import console
 from ghosttrace.utils.paths import init_paths, MODELS_DIR, KB_DIR
 from ghosttrace.config import save_config, get_config, DEFAULT_CONFIG
-from ghosttrace.database import init_db, get_session, Event, TrainingSnapshot
+from ghosttrace.database import init_db, get_session
+from ghosttrace.models import Event, TrainingSnapshot
 from ghosttrace.collectors.process_collector import get_processes
 from ghosttrace.collectors.network_collector import get_network_connections
 from ghosttrace.collectors.system_collector import get_system_stats
