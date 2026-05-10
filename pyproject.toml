@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ghosttrace-ai"
+version = "0.1.0"
+description = "ML + RAG-based local system behavior analysis CLI"
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "MIT"}
+authors = [
+    {name = "GhostTrace Team"}
+]
+dependencies = [
+    "typer[all]",
+    "rich",
+    "psutil",
+    "watchdog",
+    "scikit-learn",
+    "sentence-transformers",
+    "faiss-cpu",
+    "sqlalchemy",
+    "jinja2"
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest",
+]
+
+[project.scripts]
+ghosttrace = "ghosttrace.cli:app"
+
+[tool.setuptools.packages.find]
+include = ["ghosttrace*"]
