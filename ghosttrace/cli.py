@@ -16,7 +16,7 @@ from ghosttrace.utils.logging import (
     severity_badge, severity_icon, print_event_card, matrix_rain, hex_dump_fake,
     print_section_header, print_section_footer, print_status_line,
     boot_sequence, scan_animation, print_process_tree, print_network_map,
-    print_timeline, print_score_heatmap,
+    print_timeline, print_score_heatmap, ROSE_ASCII, SKULL_ASCII, GHOST_ASCII,
 )
 from ghosttrace.utils.paths import init_paths, MODELS_DIR, KB_DIR, GHOSTTRACE_DIR
 from ghosttrace.config import save_config, get_config, DEFAULT_CONFIG
@@ -369,6 +369,7 @@ def cmd_export(output: str = "ghosttrace_export.json"):
 @app.command("dash", hidden=True)
 def cmd_dashboard():
     import psutil
+    import random
     from ghosttrace.collectors.process_collector import get_processes
     from ghosttrace.collectors.network_collector import get_network_connections
 
@@ -385,7 +386,8 @@ def cmd_dashboard():
                 tick += 1
                 main_grid = Table.grid(padding=1)
                 main_grid.add_column(ratio=1)
-                main_grid.add_column(ratio=1)
+                main_grid.add_column(ratio=2)
+                main_grid.add_column(ratio=2)
 
                 cpu = psutil.cpu_percent(interval=0.1)
                 mem = psutil.virtual_memory()
@@ -397,6 +399,16 @@ def cmd_dashboard():
                     ncount = 0
                 boot = datetime.fromtimestamp(psutil.boot_time())
                 uptime = datetime.now() - boot
+
+                # ---- ASCII Panel ----
+                ascii_art = ROSE_ASCII if tick % 10 < 5 else SKULL_ASCII
+                art_color = "red" if tick % 10 < 5 else "magenta"
+                ascii_panel = Panel(
+                    f"[{art_color}]{ascii_art}[/{art_color}]\n\n[dim]GhostTrace AI[/dim]",
+                    title="[bold]VISUALIZER[/bold]",
+                    border_style="magenta",
+                    expand=True,
+                )
 
                 # ---- System Panel ----
                 sys_tbl = Table(title="[bold]SYSTEM MONITOR[/bold]", border_style="cyan", expand=True)
@@ -418,7 +430,7 @@ def cmd_dashboard():
                 # ---- Top Processes Panel ----
                 procs = get_processes()
                 top_cpu = sorted(procs, key=lambda p: p.get("cpu_percent", 0), reverse=True)[:10]
-                proc_tbl = Table(title="[bold]TOP PROCESSES[/bold]", border_style="magenta", expand=True)
+                proc_tbl = Table(title="[bold]TOP PROCESSES[/bold]", border_style="blue", expand=True)
                 proc_tbl.add_column("PID", style="dim")
                 proc_tbl.add_column("Name", style="bold")
                 proc_tbl.add_column("CPU%")
@@ -491,8 +503,15 @@ def cmd_dashboard():
                     blink = "[bold green]<< CLEAR >>[/bold green]"
                 stats_tbl.add_row("Status", blink)
 
-                main_grid.add_row(sys_tbl, proc_tbl)
-                main_grid.add_row(evt_tbl, stats_tbl)
+                col2 = Table.grid()
+                col2.add_row(sys_tbl)
+                col2.add_row(evt_tbl)
+
+                col3 = Table.grid()
+                col3.add_row(proc_tbl)
+                col3.add_row(stats_tbl)
+
+                main_grid.add_row(ascii_panel, col2, col3)
 
                 ts = datetime.now().strftime("%H:%M:%S")
                 live.update(Panel(
