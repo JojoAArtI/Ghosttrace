@@ -12,9 +12,11 @@ from rich.live import Live
 from rich.layout import Layout
 from rich.align import Align
 from ghosttrace.utils.logging import (
-    console, print_banner, animated_spinner, threat_gauge,
-    severity_badge, print_event_card, matrix_rain,
-    print_section_header, print_section_footer, print_status_line
+    console, print_banner, animated_spinner, threat_gauge, threat_meter_large,
+    severity_badge, severity_icon, print_event_card, matrix_rain, hex_dump_fake,
+    print_section_header, print_section_footer, print_status_line,
+    boot_sequence, scan_animation, print_process_tree, print_network_map,
+    print_timeline, print_score_heatmap,
 )
 from ghosttrace.utils.paths import init_paths, MODELS_DIR, KB_DIR, GHOSTTRACE_DIR
 from ghosttrace.config import save_config, get_config, DEFAULT_CONFIG
@@ -110,15 +112,10 @@ def main(ctx: typer.Context):
 @app.command("init", help="Initialize GhostTrace environment.")
 def cmd_init():
     print_banner()
-    with Progress(SpinnerColumn("dots"), TextColumn("[bold]{task.description}"), console=console) as p:
-        t = p.add_task("Creating directories…", total=None)
-        init_paths(); time.sleep(0.3)
-        p.update(t, description="Writing config…")
-        save_config(DEFAULT_CONFIG); time.sleep(0.2)
-        p.update(t, description="Initializing database…")
-        init_db(); time.sleep(0.2)
-        p.update(t, description="Done!")
-        time.sleep(0.3)
+    init_paths()
+    save_config(DEFAULT_CONFIG)
+    init_db()
+    boot_sequence()
     print_section_header("Environment Ready")
     print_status_line("Config", str(GHOSTTRACE_DIR / "config.toml"))
     print_status_line("Database", str(GHOSTTRACE_DIR / "ghosttrace.db"))
@@ -126,7 +123,7 @@ def cmd_init():
     print_status_line("Reports", str(GHOSTTRACE_DIR / "reports"))
     print_status_line("KB", str(KB_DIR))
     print_section_footer()
-    console.print("  [bold green]✓ GhostTrace AI initialized successfully.[/bold green]\n")
+    console.print("  [bold green]> GhostTrace AI v3.0 initialized.[/bold green]\n")
 
 # ── TRAIN ────────────────────────────────────────────────────────────
 
@@ -204,14 +201,15 @@ def cmd_scan():
         console.print("  [red]✗ No trained model. Run:[/red] [bold]python -m ghosttrace train --duration 1m[/bold]")
         return
     console.print()
-    animated_spinner("Scanning system telemetry...", 1.0)
+    hex_dump_fake(3)
+    scan_animation()
     init_file_collector(config.get("monitored_paths", []))
     time.sleep(0.5)
     session = get_session()
     _analyze(config, session, model)
     session.close()
     stop_file_collector()
-    console.print("  [bold green]✓ Scan complete.[/bold green]\n")
+    console.print("  [bold green]> Scan complete.[/bold green]\n")
 
 # ── WATCH ────────────────────────────────────────────────────────────
 
@@ -372,53 +370,137 @@ def cmd_export(output: str = "ghosttrace_export.json"):
 def cmd_dashboard():
     import psutil
     from ghosttrace.collectors.process_collector import get_processes
+    from ghosttrace.collectors.network_collector import get_network_connections
 
-    console.print(Panel("[bold cyan]GhostTrace Live Dashboard[/bold cyan] — press [bold]Ctrl+C[/bold] to exit", border_style="cyan"))
+    console.print(Panel(
+        "[bold cyan]GhostTrace Live Dashboard[/bold cyan] -- press [bold]Ctrl+C[/bold] to exit\n"
+        "[dim]Real-time system telemetry and threat monitoring[/dim]",
+        border_style="cyan",
+    ))
 
     try:
         with Live(console=console, refresh_per_second=1) as live:
+            tick = 0
             while True:
-                layout = Table.grid(padding=1)
-                layout.add_column(ratio=1); layout.add_column(ratio=1)
+                tick += 1
+                main_grid = Table.grid(padding=1)
+                main_grid.add_column(ratio=1)
+                main_grid.add_column(ratio=1)
 
-                # System stats card
-                cpu = psutil.cpu_percent()
-                mem = psutil.virtual_memory().percent
+                cpu = psutil.cpu_percent(interval=0.1)
+                mem = psutil.virtual_memory()
+                disk = psutil.disk_usage("/")
                 pcount = len(psutil.pids())
                 try:
-                    ncount = len(psutil.net_connections(kind='all'))
-                except:
+                    ncount = len(psutil.net_connections(kind="all"))
+                except Exception:
                     ncount = 0
+                boot = datetime.fromtimestamp(psutil.boot_time())
+                uptime = datetime.now() - boot
 
-                sys_tbl = Table(title="System", border_style="cyan", expand=True)
-                sys_tbl.add_column("Metric"); sys_tbl.add_column("Value")
-                cpu_color = "green" if cpu < 50 else ("yellow" if cpu < 80 else "red")
-                mem_color = "green" if mem < 50 else ("yellow" if mem < 80 else "red")
-                sys_tbl.add_row("CPU", f"[{cpu_color}]{'#' * int(cpu/5)}{'.' * (20-int(cpu/5))} {cpu:.0f}%[/{cpu_color}]")
-                sys_tbl.add_row("Memory", f"[{mem_color}]{'#' * int(mem/5)}{'.' * (20-int(mem/5))} {mem:.0f}%[/{mem_color}]")
-                sys_tbl.add_row("Processes", str(pcount))
-                sys_tbl.add_row("Net Conns", str(ncount))
+                # ---- System Panel ----
+                sys_tbl = Table(title="[bold]SYSTEM MONITOR[/bold]", border_style="cyan", expand=True)
+                sys_tbl.add_column("Metric", style="bold")
+                sys_tbl.add_column("Value")
+                sys_tbl.add_column("Graph", min_width=22)
 
-                # Top processes
+                cpu_c = "green" if cpu < 50 else ("yellow" if cpu < 80 else "red")
+                mem_c = "green" if mem.percent < 60 else ("yellow" if mem.percent < 85 else "red")
+                disk_c = "green" if disk.percent < 70 else ("yellow" if disk.percent < 90 else "red")
+
+                sys_tbl.add_row("CPU", f"[{cpu_c}]{cpu:.0f}%[/{cpu_c}]", f"[{cpu_c}]{'#' * int(cpu / 5)}{'.' * (20 - int(cpu / 5))}[/{cpu_c}]")
+                sys_tbl.add_row("Memory", f"[{mem_c}]{mem.percent:.0f}%[/{mem_c}] ({mem.used // (1024**3)}G/{mem.total // (1024**3)}G)", f"[{mem_c}]{'#' * int(mem.percent / 5)}{'.' * (20 - int(mem.percent / 5))}[/{mem_c}]")
+                sys_tbl.add_row("Disk", f"[{disk_c}]{disk.percent:.0f}%[/{disk_c}]", f"[{disk_c}]{'#' * int(disk.percent / 5)}{'.' * (20 - int(disk.percent / 5))}[/{disk_c}]")
+                sys_tbl.add_row("Processes", str(pcount), "")
+                sys_tbl.add_row("Net Conns", str(ncount), "")
+                sys_tbl.add_row("Uptime", f"{uptime.days}d {uptime.seconds // 3600}h {(uptime.seconds % 3600) // 60}m", "")
+
+                # ---- Top Processes Panel ----
                 procs = get_processes()
-                top_cpu = sorted(procs, key=lambda p: p.get('cpu_percent',0), reverse=True)[:8]
-                proc_tbl = Table(title="Top Processes", border_style="magenta", expand=True)
-                proc_tbl.add_column("PID"); proc_tbl.add_column("Name"); proc_tbl.add_column("CPU%"); proc_tbl.add_column("MEM%")
+                top_cpu = sorted(procs, key=lambda p: p.get("cpu_percent", 0), reverse=True)[:10]
+                proc_tbl = Table(title="[bold]TOP PROCESSES[/bold]", border_style="magenta", expand=True)
+                proc_tbl.add_column("PID", style="dim")
+                proc_tbl.add_column("Name", style="bold")
+                proc_tbl.add_column("CPU%")
+                proc_tbl.add_column("MEM%")
+                proc_tbl.add_column("Parent", style="dim")
                 for p in top_cpu:
-                    proc_tbl.add_row(str(p.get('pid','')), p.get('name','')[:20], f"{p.get('cpu_percent',0):.1f}", f"{p.get('memory_percent',0):.1f}")
+                    c = p.get("cpu_percent", 0)
+                    cc = "red" if c > 20 else ("yellow" if c > 5 else "white")
+                    proc_tbl.add_row(
+                        str(p.get("pid", "")),
+                        p.get("name", "")[:18],
+                        f"[{cc}]{c:.1f}[/{cc}]",
+                        f"{p.get('memory_percent', 0):.1f}",
+                        p.get("parent_name", "")[:15],
+                    )
 
-                # Recent events
+                # ---- Events Panel ----
                 session = get_session()
-                recent = session.query(Event).order_by(Event.id.desc()).limit(5).all()
+                recent = session.query(Event).order_by(Event.id.desc()).limit(8).all()
+                all_events = session.query(Event).order_by(Event.id.desc()).limit(50).all()
+                total_events = session.query(Event).count()
+                high_count = session.query(Event).filter(Event.severity.in_(["HIGH", "CRITICAL"])).count()
                 session.close()
-                evt_tbl = Table(title="Recent Events", border_style="red", expand=True)
-                evt_tbl.add_column("ID"); evt_tbl.add_column("Score"); evt_tbl.add_column("Severity"); evt_tbl.add_column("Chain")
-                for e in recent:
-                    evt_tbl.add_row(str(e.id), f"{e.ghost_score:.0f}", e.severity or "", (e.process_chain or "")[:30])
 
-                layout.add_row(sys_tbl, proc_tbl)
-                layout.add_row(evt_tbl)
-                live.update(Panel(layout, title=f"[bold]GhostTrace Dashboard[/bold] [dim]{datetime.now().strftime('%H:%M:%S')}[/dim]", border_style="bright_cyan"))
+                evt_tbl = Table(title="[bold]RECENT ALERTS[/bold]", border_style="red", expand=True)
+                evt_tbl.add_column("ID", style="bold")
+                evt_tbl.add_column("Score")
+                evt_tbl.add_column("Sev")
+                evt_tbl.add_column("Chain")
+                evt_tbl.add_column("Match", style="dim")
+                for e in recent:
+                    sc = e.ghost_score
+                    sc_c = "green" if sc < 40 else ("yellow" if sc < 70 else ("#ff8800" if sc < 85 else "red"))
+                    evt_tbl.add_row(
+                        str(e.id),
+                        f"[{sc_c}]{sc:.0f}[/{sc_c}]",
+                        severity_badge(e.severity) if e.severity else "",
+                        (e.process_chain or "")[:25],
+                        (e.rag_matches or "").split("|")[0][:20] if e.rag_matches else "",
+                    )
+
+                # ---- Stats summary panel ----
+                avg_score = sum(e.ghost_score for e in all_events) / max(1, len(all_events)) if all_events else 0
+                peak_score = max((e.ghost_score for e in all_events), default=0)
+                avg_c = "green" if avg_score < 40 else ("yellow" if avg_score < 70 else "red")
+                pk_c = "green" if peak_score < 40 else ("yellow" if peak_score < 70 else "red")
+
+                stats_tbl = Table(title="[bold]THREAT SUMMARY[/bold]", border_style="yellow", expand=True)
+                stats_tbl.add_column("Metric", style="bold")
+                stats_tbl.add_column("Value")
+                stats_tbl.add_row("Total Events", str(total_events))
+                stats_tbl.add_row("High/Critical", f"[red]{high_count}[/red]")
+                stats_tbl.add_row("Avg Score", f"[{avg_c}]{avg_score:.1f}[/{avg_c}]")
+                stats_tbl.add_row("Peak Score", f"[{pk_c}]{peak_score:.1f}[/{pk_c}]")
+
+                # Heatmap row
+                heatmap = ""
+                for e in all_events[:40]:
+                    s = e.ghost_score
+                    if s < 40: heatmap += "[on green] [/on green]"
+                    elif s < 70: heatmap += "[on yellow] [/on yellow]"
+                    elif s < 85: heatmap += "[on #ff8800] [/on #ff8800]"
+                    else: heatmap += "[on red] [/on red]"
+                if heatmap:
+                    stats_tbl.add_row("Heatmap", heatmap)
+
+                # Status indicator
+                blink = "[bold red]<< ACTIVE >>[/bold red]" if tick % 2 == 0 else "[red]<< ACTIVE >>[/red]"
+                if high_count == 0:
+                    blink = "[bold green]<< CLEAR >>[/bold green]"
+                stats_tbl.add_row("Status", blink)
+
+                main_grid.add_row(sys_tbl, proc_tbl)
+                main_grid.add_row(evt_tbl, stats_tbl)
+
+                ts = datetime.now().strftime("%H:%M:%S")
+                live.update(Panel(
+                    main_grid,
+                    title=f"[bold]GHOSTTRACE COMMAND CENTER[/bold] [dim]{ts}[/dim]",
+                    subtitle="[dim]Ctrl+C to exit[/dim]",
+                    border_style="bright_cyan",
+                ))
                 time.sleep(1)
     except KeyboardInterrupt:
         console.print("\n  [yellow]Dashboard closed.[/yellow]")
